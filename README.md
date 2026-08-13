@@ -1,2 +1,4 @@
 # 1
 我的世界坐标已加密请破译
+1，b6ccabafb1afb2aeb2bd9c9eb28e9b9ebeb9acaeb4afb2af
+2，LUeyRUYzIDQ2IDVEODAX
