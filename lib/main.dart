@@ -190,29 +190,94 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = _isDarkMode ? ThemeData.dark().copyWith(scaffoldBackgroundColor: Colors.black) : ThemeData.light().copyWith(scaffoldBackgroundColor: Colors.white);
+    final baseTheme = _isDarkMode
+        ? ThemeData.dark().copyWith(
+            scaffoldBackgroundColor: Colors.black,
+            appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Colors.white),
+            dialogTheme: const DialogThemeData(backgroundColor: Color(0xFF222222)),
+          )
+        : ThemeData.light().copyWith(
+            scaffoldBackgroundColor: Colors.white,
+            appBarTheme: const AppBarTheme(backgroundColor: Colors.transparent, elevation: 0, foregroundColor: Colors.black),
+            dialogTheme: const DialogThemeData(backgroundColor: Colors.white),
+          );
+
+    Widget navBar = BottomNavigationBar(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      type: BottomNavigationBarType.fixed,
+      selectedItemColor: _isDarkMode ? Colors.lightBlueAccent : Colors.blueAccent,
+      unselectedItemColor: _isDarkMode ? Colors.white70 : Colors.black54,
+      currentIndex: _currentTab,
+      onTap: (i) => setState(() => _currentTab = i),
+      items: const [
+        BottomNavigationBarItem(icon: Icon(Icons.chat_bubble_outline), activeIcon: Icon(Icons.chat), label: '聊天'),
+        BottomNavigationBarItem(icon: Icon(Icons.campaign_outlined), activeIcon: Icon(Icons.campaign), label: '公告'),
+        BottomNavigationBarItem(icon: Icon(Icons.people_outline), activeIcon: Icon(Icons.people), label: '角色'),
+        BottomNavigationBarItem(icon: Icon(Icons.settings_outlined), activeIcon: Icon(Icons.settings), label: '设置'),
+      ],
+    );
+
+    if (_isLiquidGlass) {
+      navBar = ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: Container(
+            decoration: BoxDecoration(
+              color: _isDarkMode ? Colors.black.withOpacity(0.35) : Colors.white.withOpacity(0.65),
+              border: Border(top: BorderSide(color: _isDarkMode ? Colors.white12 : Colors.black12)),
+            ),
+            child: navBar,
+          ),
+        ),
+      );
+    } else {
+      navBar = Container(
+        color: _isDarkMode ? const Color(0xFF1E1E1E) : Colors.white,
+        child: navBar,
+      );
+    }
+
     return Theme(
-      data: theme,
+      data: baseTheme,
       child: Scaffold(
+        extendBody: _isLiquidGlass,
         body: SafeArea(
           child: Stack(
             children: [
-              if (_globalBgImage.isNotEmpty) Positioned.fill(bottom: 0, child: _buildImage(_globalBgImage, fit: BoxFit.contain, alignment: Alignment.bottomCenter)),
+              if (_isLiquidGlass) ...[
+                Positioned(
+                  top: -90,
+                  left: -70,
+                  child: Container(
+                    width: 260,
+                    height: 260,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [Colors.blueAccent.withOpacity(0.30), Colors.transparent]),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  bottom: 80,
+                  right: -80,
+                  child: Container(
+                    width: 280,
+                    height: 280,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: RadialGradient(colors: [Colors.purpleAccent.withOpacity(0.25), Colors.transparent]),
+                    ),
+                  ),
+                ),
+              ],
+              if (_globalBgImage.isNotEmpty)
+                Positioned.fill(bottom: 0, child: _buildImage(_globalBgImage, fit: BoxFit.contain, alignment: Alignment.bottomCenter)),
               IndexedStack(index: _currentTab, children: [ _buildChatTab(), _buildNoticeTab(), _buildRolesTab(), _buildSettingsTab() ]),
             ],
           ),
         ),
-        bottomNavigationBar: BottomNavigationBar(
-          backgroundColor: _isDarkMode ? const Color(0xFF1E1E1E) : Colors.white,
-          currentIndex: _currentTab,
-          onTap: (i) => setState(() => _currentTab = i),
-          items: const [
-            BottomNavigationBarItem(icon: Icon(Icons.chat), label: '聊天'),
-            BottomNavigationBarItem(icon: Icon(Icons.campaign), label: '公告'),
-            BottomNavigationBarItem(icon: Icon(Icons.people), label: '角色'),
-            BottomNavigationBarItem(icon: Icon(Icons.settings), label: '设置'),
-          ],
-        ),
+        bottomNavigationBar: navBar,
       ),
     );
   }
@@ -223,16 +288,32 @@ class _MainScreenState extends State<MainScreen> {
         AppBar(
           backgroundColor: Colors.transparent,
           title: _currentSessionIndex >= 0 ? DropdownButton<String>(
-            value: _sessions[_currentSessionIndex].id, isExpanded: true, underline: const SizedBox(),
-            items: _sessions.map((s) => DropdownMenuItem(value: s.id, child: Text(s.title))).toList(),
+            value: _sessions[_currentSessionIndex].id,
+            isExpanded: true,
+            dropdownColor: _isDarkMode ? const Color(0xFF2A2A2A) : Colors.white,
+            style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black, fontSize: 16),
+            iconEnabledColor: _isDarkMode ? Colors.white : Colors.black,
+            underline: const SizedBox(),
+            items: _sessions.map((s) => DropdownMenuItem(
+              value: s.id,
+              child: Text(s.title, style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+            )).toList(),
             onChanged: (val) { setState(() { _currentSessionIndex = _sessions.indexWhere((s) => s.id == val); _currentExpr = null; }); _saveData(); },
           ) : const Text('暂无会话'),
           actions: [ IconButton(icon: const Icon(Icons.group_add), onPressed: _openCreateGroupChat) ],
         ),
         Expanded(child: _currentSessionIndex == -1 ? const Center(child: Text('请前往云端市场下载角色')) : ChatView(
-          key: ValueKey(_sessions[_currentSessionIndex].id), session: _sessions[_currentSessionIndex], roles: _roles,
-          aiConfig: _currentAiConfig, userId: _userId, isFakeThinking: _isFakeThinkingEnabled, fakeThinkingLimit: _fakeThinkingLimit,
-          onSave: _saveData, onExprChanged: (expr) { setState(() => _currentExpr = expr); },
+          key: ValueKey(_sessions[_currentSessionIndex].id),
+          session: _sessions[_currentSessionIndex],
+          roles: _roles,
+          aiConfig: _currentAiConfig,
+          userId: _userId,
+          isDarkMode: _isDarkMode,
+          isLiquidGlass: _isLiquidGlass,
+          isFakeThinking: _isFakeThinkingEnabled,
+          fakeThinkingLimit: _fakeThinkingLimit,
+          onSave: _saveData,
+          onExprChanged: (expr) { setState(() => _currentExpr = expr); },
         )),
       ],
     );
@@ -276,12 +357,12 @@ class _MainScreenState extends State<MainScreen> {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         '本应用《爱Ai》及其 AI 生成服务、角色库功能，不面向中国大陆地区提供服务。\n\n'
                         '根据您所在司法辖区的相关法律法规（包括但不限于未成年人保护相关规定），本服务不符合当地要求。\n\n'
                         '如果您位于中国大陆，请立即停止使用本应用并卸载。\n\n'
                         '开发者不承担因违反上述规定使用本应用而产生的任何法律责任。',
-                        style: TextStyle(fontSize: 14, height: 1.6, color: Colors.white70),
+                        style: TextStyle(fontSize: 14, height: 1.6, color: _isDarkMode ? Colors.white70 : Colors.black87),
                         textAlign: TextAlign.center,
                       ),
                     ],
@@ -292,7 +373,7 @@ class _MainScreenState extends State<MainScreen> {
                 padding: const EdgeInsets.all(16),
                 child: Text(
                   utf8.decode(snapshot.data!.bodyBytes),
-                  style: const TextStyle(fontSize: 16, height: 1.5),
+                  style: TextStyle(fontSize: 16, height: 1.5, color: _isDarkMode ? Colors.white : Colors.black),
                 ),
               );
             },
@@ -309,20 +390,26 @@ class _MainScreenState extends State<MainScreen> {
         Padding(
           padding: const EdgeInsets.all(10),
           child: ElevatedButton.icon(
-            icon: const Icon(Icons.cloud_download), label: const Text('前往云端市场下载'),
+            icon: const Icon(Icons.cloud_download),
+            label: const Text('前往云端市场下载'),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (c) => const RoleStorePage())),
           ),
         ),
         Expanded(
           child: ListView.builder(
-            padding: const EdgeInsets.all(10), itemCount: _roles.length,
+            padding: const EdgeInsets.all(10),
+            itemCount: _roles.length,
             itemBuilder: (context, i) {
               final r = _roles[i];
               return Card(
-                color: _isDarkMode ? const Color(0xFF2A2A2A) : Colors.white,
+                color: (_isDarkMode ? const Color(0xFF2A2A2A) : Colors.white).withOpacity(_isLiquidGlass ? 0.72 : 1.0),
                 child: ListTile(
-                  leading: CircleAvatar(backgroundImage: r.avatarUrl.isNotEmpty ? _buildImage(r.avatarUrl).image : null, child: r.avatarUrl.isEmpty ? const Icon(Icons.person) : null),
-                  title: Text(r.name), subtitle: Text('称呼: ${r.userCall}'),
+                  leading: CircleAvatar(
+                    backgroundImage: r.avatarUrl.isNotEmpty ? _buildImage(r.avatarUrl).image : null,
+                    child: r.avatarUrl.isEmpty ? const Icon(Icons.person) : null,
+                  ),
+                  title: Text(r.name, style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+                  subtitle: Text('称呼: ${r.userCall}', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54)),
                 ),
               );
             },
@@ -333,24 +420,42 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   Widget _buildSettingsTab() {
+    final cardColor = (_isDarkMode ? const Color(0xFF222222) : Colors.white).withOpacity(_isLiquidGlass ? 0.72 : 1.0);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         const Text('大模型配置', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
-        ListTile(
-          title: const Text('当前 AI 引擎'),
-          subtitle: Text(_currentAiConfig?.name ?? '未配置，请点击选择'),
-          trailing: const Icon(Icons.arrow_forward_ios, size: 16),
-          onTap: _openAiConfigDialog,
+        Card(
+          color: cardColor,
+          child: ListTile(
+            title: Text('当前 AI 引擎', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+            subtitle: Text(_currentAiConfig?.name ?? '未配置，请点击选择', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54)),
+            trailing: Icon(Icons.arrow_forward_ios, size: 16, color: _isDarkMode ? Colors.white70 : Colors.black54),
+            onTap: _openAiConfigDialog,
+          ),
         ),
-        const Divider(),
+        const SizedBox(height: 12),
         const Text('界面设置', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
-        SwitchListTile(title: const Text('夜间模式'), value: _isDarkMode, onChanged: (v) { setState(() => _isDarkMode = v); _saveData(); }),
-        SwitchListTile(title: const Text('液态玻璃'), value: _isLiquidGlass, onChanged: (v) { setState(() => _isLiquidGlass = v); _saveData(); }),
-        SwitchListTile(title: const Text('面对面模式'), value: _isFaceToFace, onChanged: (v) { setState(() => _isFaceToFace = v); _saveData(); }),
-        const Divider(),
+        Card(
+          color: cardColor,
+          child: Column(
+            children: [
+              SwitchListTile(title: Text('夜间模式', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)), value: _isDarkMode, onChanged: (v) { setState(() => _isDarkMode = v); _saveData(); }),
+              SwitchListTile(title: Text('液态玻璃', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)), value: _isLiquidGlass, onChanged: (v) { setState(() => _isLiquidGlass = v); _saveData(); }),
+              SwitchListTile(title: Text('面对面模式', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)), value: _isFaceToFace, onChanged: (v) { setState(() => _isFaceToFace = v); _saveData(); }),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
         const Text('智能设置', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Colors.blueAccent)),
-        SwitchListTile(title: const Text('伪深度思考 (内心戏)'), value: _isFakeThinkingEnabled, onChanged: (v) { setState(() => _isFakeThinkingEnabled = v); _saveData(); }),
+        Card(
+          color: cardColor,
+          child: SwitchListTile(
+            title: Text('伪深度思考 (内心戏)', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+            value: _isFakeThinkingEnabled,
+            onChanged: (v) { setState(() => _isFakeThinkingEnabled = v); _saveData(); },
+          ),
+        ),
       ],
     );
   }
@@ -361,12 +466,19 @@ class _MainScreenState extends State<MainScreen> {
       builder: (c) => DefaultTabController(
         length: 2,
         child: AlertDialog(
-          title: const Text('选择 AI 引擎'),
+          backgroundColor: _isDarkMode ? const Color(0xFF222222) : Colors.white,
+          title: Text('选择 AI 引擎', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
           content: SizedBox(
-            width: double.maxFinite, height: 400,
+            width: double.maxFinite,
+            height: 400,
             child: Column(
               children: [
-                const TabBar(tabs: [Tab(text: '内置 AI'), Tab(text: '自定义 AI')]),
+                TabBar(
+                  labelColor: _isDarkMode ? Colors.lightBlueAccent : Colors.blueAccent,
+                  unselectedLabelColor: _isDarkMode ? Colors.white70 : Colors.black54,
+                  indicatorColor: _isDarkMode ? Colors.lightBlueAccent : Colors.blueAccent,
+                  tabs: const [Tab(text: '内置 AI'), Tab(text: '自定义 AI')],
+                ),
                 Expanded(child: TabBarView(children: [ _buildBuiltInAiList(c), _buildCustomAiForm(c) ])),
               ],
             ),
@@ -381,15 +493,18 @@ class _MainScreenState extends State<MainScreen> {
       future: http.get(Uri.parse('$kApiBase/api/builtin_ai')).timeout(const Duration(seconds: 10)),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
-        if (snapshot.hasError || snapshot.data?.statusCode != 200) return const Center(child: Text('获取失败，请检查网络'));
+        if (snapshot.hasError || snapshot.data?.statusCode != 200) {
+          return Center(child: Text('获取失败，请检查网络', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black87)));
+        }
         List<dynamic> list = jsonDecode(utf8.decode(snapshot.data!.bodyBytes));
-        if (list.isEmpty) return const Center(child: Text('管理员暂未配置'));
+        if (list.isEmpty) return Center(child: Text('管理员暂未配置', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black87)));
         return ListView.builder(
           itemCount: list.length,
           itemBuilder: (context, i) {
             AiConfig ai = AiConfig.fromJson(list[i]);
             return ListTile(
-              title: Text(ai.name), subtitle: Text('今日全服额度: ${ai.dailyLimit == 0 ? "无限" : ai.dailyLimit}次'),
+              title: Text(ai.name, style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+              subtitle: Text('今日全服额度: ${ai.dailyLimit == 0 ? "无限" : ai.dailyLimit}次', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54)),
               onTap: () { setState(() => _currentAiConfig = ai); _saveData(); Navigator.pop(dialogContext); },
             );
           },
@@ -402,20 +517,23 @@ class _MainScreenState extends State<MainScreen> {
     final urlCtrl = TextEditingController(text: _currentAiConfig?.isBuiltIn == false ? _currentAiConfig!.apiUrl : '');
     final keyCtrl = TextEditingController(text: _currentAiConfig?.isBuiltIn == false ? _currentAiConfig!.apiKey : '');
     final modelCtrl = TextEditingController(text: _currentAiConfig?.isBuiltIn == false ? _currentAiConfig!.model : '');
+    final textStyle = TextStyle(color: _isDarkMode ? Colors.white : Colors.black);
+    final labelStyle = TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54);
     return SingleChildScrollView(
       padding: const EdgeInsets.all(10),
       child: Column(
         children: [
-          TextField(controller: urlCtrl, decoration: const InputDecoration(labelText: 'API 地址 (需带 /v1)')),
-          TextField(controller: keyCtrl, decoration: const InputDecoration(labelText: 'API Key')),
-          TextField(controller: modelCtrl, decoration: const InputDecoration(labelText: '模型名')),
+          TextField(controller: urlCtrl, style: textStyle, decoration: InputDecoration(labelText: 'API 地址 (需带 /v1)', labelStyle: labelStyle)),
+          TextField(controller: keyCtrl, style: textStyle, decoration: InputDecoration(labelText: 'API Key', labelStyle: labelStyle)),
+          TextField(controller: modelCtrl, style: textStyle, decoration: InputDecoration(labelText: '模型名', labelStyle: labelStyle)),
           const SizedBox(height: 20),
           ElevatedButton(
             onPressed: () {
               if (urlCtrl.text.isEmpty || modelCtrl.text.isEmpty) return;
               setState(() { _currentAiConfig = AiConfig(id: 'custom', name: '自定义配置', apiUrl: urlCtrl.text.trim(), apiKey: keyCtrl.text.trim(), model: modelCtrl.text.trim()); });
               _saveData(); Navigator.pop(dialogContext);
-            }, child: const Text('保存并使用'),
+            },
+            child: const Text('保存并使用'),
           )
         ],
       ),
@@ -426,16 +544,18 @@ class _MainScreenState extends State<MainScreen> {
     List<String> selected = [];
     showDialog(context: context, builder: (c) => StatefulBuilder(
       builder: (c, setS) => AlertDialog(
-        title: const Text('选择群成员'),
+        backgroundColor: _isDarkMode ? const Color(0xFF222222) : Colors.white,
+        title: Text('选择群成员', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
         content: SizedBox(
           width: double.maxFinite,
           child: ListView.builder(shrinkWrap: true, itemCount: _roles.length, itemBuilder: (c, i) => CheckboxListTile(
-            title: Text(_roles[i].name), value: selected.contains(_roles[i].id),
+            title: Text(_roles[i].name, style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+            value: selected.contains(_roles[i].id),
             onChanged: (v) => setS(() { v == true ? selected.add(_roles[i].id) : selected.remove(_roles[i].id); }),
           )),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text('取消', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54))),
           ElevatedButton(
             onPressed: selected.length < 2 ? null : () {
               setState(() {
@@ -473,6 +593,8 @@ class _RoleStorePageState extends State<RoleStorePage> {
       if (res.statusCode == 200) {
         List<dynamic> data = jsonDecode(utf8.decode(res.bodyBytes));
         setState(() { _allFiles = data.map((e) => e['name'].toString()).toList(); _filteredFiles = _allFiles; _isLoading = false; });
+      } else {
+        setState(() => _isLoading = false);
       }
     } catch (e) { setState(() => _isLoading = false); }
   }
@@ -505,7 +627,21 @@ class _RoleStorePageState extends State<RoleStorePage> {
         title: const Text('☁️ 云端市场'),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(60),
-          child: Padding(padding: const EdgeInsets.all(10), child: TextField(decoration: const InputDecoration(hintText: '搜索角色名字...', prefixIcon: Icon(Icons.search), filled: true, fillColor: Color(0xFF2A2A2A), border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(30)))), onChanged: _filter)),
+          child: Padding(
+            padding: const EdgeInsets.all(10),
+            child: TextField(
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(
+                hintText: '搜索角色名字...',
+                hintStyle: TextStyle(color: Colors.white60),
+                prefixIcon: Icon(Icons.search, color: Colors.white70),
+                filled: true,
+                fillColor: Color(0xFF2A2A2A),
+                border: OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(30))),
+              ),
+              onChanged: _filter,
+            ),
+          ),
         ),
       ),
       body: _isLoading ? const Center(child: CircularProgressIndicator()) : _filteredFiles.isEmpty ? const Center(child: Text('没有找到角色卡')) : ListView.builder(
@@ -520,9 +656,29 @@ class _RoleStorePageState extends State<RoleStorePage> {
 
 // ================= 聊天核心页面 =================
 class ChatView extends StatefulWidget {
-  final ChatSession session; final List<AiRole> roles; final AiConfig? aiConfig; final String userId;
-  final bool isFakeThinking; final int? fakeThinkingLimit; final Future<void> Function() onSave; final ValueChanged<String> onExprChanged;
-  const ChatView({super.key, required this.session, required this.roles, this.aiConfig, required this.userId, required this.isFakeThinking, required this.fakeThinkingLimit, required this.onSave, required this.onExprChanged});
+  final ChatSession session;
+  final List<AiRole> roles;
+  final AiConfig? aiConfig;
+  final String userId;
+  final bool isDarkMode;
+  final bool isLiquidGlass;
+  final bool isFakeThinking;
+  final int? fakeThinkingLimit;
+  final Future<void> Function() onSave;
+  final ValueChanged<String> onExprChanged;
+  const ChatView({
+    super.key,
+    required this.session,
+    required this.roles,
+    this.aiConfig,
+    required this.userId,
+    required this.isDarkMode,
+    required this.isLiquidGlass,
+    required this.isFakeThinking,
+    required this.fakeThinkingLimit,
+    required this.onSave,
+    required this.onExprChanged,
+  });
   @override State<ChatView> createState() => _ChatViewState();
 }
 
@@ -607,7 +763,6 @@ class _ChatViewState extends State<ChatView> {
     List<Map<String, dynamic>> msgs = [{'role': 'system', 'content': sys}];
     List<ChatMessage> hist = widget.session.messages;
 
-    // 无限上下文文本保留，但历史图片只保留最近 2 张的 Base64，防止请求爆掉
     final Set<int> keepImageIndexes = {};
     for (int i = hist.length - 1; i >= 0 && keepImageIndexes.length < 2; i--) {
       if (hist[i].role == 'user' && hist[i].imageData != null && hist[i].imageData!.isNotEmpty) {
@@ -632,8 +787,13 @@ class _ChatViewState extends State<ChatView> {
           msgs.add({'role': 'user', 'content': m.content});
         }
       } else {
-        if (isGroup && m.senderName != role.name) msgs.add({'role': 'user', 'content': '[队友 ${m.senderName} 发言] ${m.content}'});
-        else { String assistantMsg = m.content; if (widget.isFakeThinking && m.thinking != null) assistantMsg = '<think>${m.thinking}</think>\n$assistantMsg'; msgs.add({'role': 'assistant', 'content': assistantMsg}); }
+        if (isGroup && m.senderName != role.name) {
+          msgs.add({'role': 'user', 'content': '[队友 ${m.senderName} 发言] ${m.content}'});
+        } else {
+          String assistantMsg = m.content;
+          if (widget.isFakeThinking && m.thinking != null) assistantMsg = '<think>${m.thinking}</think>\n$assistantMsg';
+          msgs.add({'role': 'assistant', 'content': assistantMsg});
+        }
       }
     }
 
@@ -680,18 +840,55 @@ class _ChatViewState extends State<ChatView> {
 
   @override
   Widget build(BuildContext context) {
+    final inputBar = Container(
+      color: widget.isLiquidGlass ? Colors.transparent : (widget.isDarkMode ? Colors.black.withOpacity(0.3) : Colors.white.withOpacity(0.8)),
+      padding: const EdgeInsets.all(10),
+      child: Row(
+        children: [
+          IconButton(
+            icon: Icon(Icons.image_outlined, color: widget.isDarkMode ? Colors.lightBlueAccent : Colors.blueAccent),
+            onPressed: _isLoading ? null : _pickImage,
+          ),
+          Expanded(
+            child: TextField(
+              controller: _controller,
+              style: TextStyle(color: widget.isDarkMode ? Colors.white : Colors.black),
+              decoration: InputDecoration(
+                hintText: '输入消息...',
+                hintStyle: TextStyle(color: widget.isDarkMode ? Colors.white54 : Colors.black45),
+                border: InputBorder.none,
+              ),
+            ),
+          ),
+          IconButton(
+            icon: _isLoading ? const CircularProgressIndicator(strokeWidth: 2) : Icon(Icons.send, color: widget.isDarkMode ? Colors.lightBlueAccent : Colors.blueAccent),
+            onPressed: _isLoading ? null : _sendMessage,
+          )
+        ],
+      ),
+    );
+
     return Column(
       children: [
         Expanded(
           child: ListView.builder(
-            controller: _scrollController, padding: const EdgeInsets.all(10), itemCount: widget.session.messages.length,
+            controller: _scrollController,
+            padding: const EdgeInsets.all(10),
+            itemCount: widget.session.messages.length,
             itemBuilder: (context, index) {
-              final m = widget.session.messages[index]; final isUser = m.role == 'user';
+              final m = widget.session.messages[index];
+              final isUser = m.role == 'user';
               return Align(
                 alignment: isUser ? Alignment.centerRight : Alignment.centerLeft,
                 child: Container(
-                  margin: const EdgeInsets.symmetric(vertical: 5), padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: isUser ? Colors.blueAccent : const Color(0xFF2A2A2A).withOpacity(0.9), borderRadius: BorderRadius.circular(15)),
+                  margin: const EdgeInsets.symmetric(vertical: 5),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isUser
+                        ? Colors.blueAccent
+                        : (widget.isDarkMode ? const Color(0xFF2A2A2A).withOpacity(0.9) : Colors.grey.shade200),
+                    borderRadius: BorderRadius.circular(15),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -704,8 +901,15 @@ class _ChatViewState extends State<ChatView> {
                             child: _buildDataImage(m.imageData!, width: 180),
                           ),
                         ),
-                      if (m.thinking != null) ExpansionTile(title: const Text('💭 伪深度思考', style: TextStyle(fontSize: 12, color: Colors.grey)), children: [Text(m.thinking!, style: const TextStyle(color: Colors.grey))]),
-                      if (m.content.isNotEmpty) Text(m.content, style: const TextStyle(fontSize: 16, color: Colors.white)),
+                      if (m.thinking != null) ExpansionTile(
+                        title: Text('💭 伪深度思考', style: TextStyle(fontSize: 12, color: widget.isDarkMode ? Colors.white70 : Colors.black54)),
+                        children: [Text(m.thinking!, style: TextStyle(color: widget.isDarkMode ? Colors.white70 : Colors.black54))],
+                      ),
+                      if (m.content.isNotEmpty)
+                        Text(
+                          m.content,
+                          style: TextStyle(fontSize: 16, color: isUser ? Colors.white : (widget.isDarkMode ? Colors.white : Colors.black)),
+                        ),
                     ],
                   ),
                 ),
@@ -716,7 +920,7 @@ class _ChatViewState extends State<ChatView> {
         if (_pendingImageData != null)
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            color: Colors.black.withOpacity(0.4),
+            color: Colors.black.withOpacity(0.5),
             child: Row(
               children: [
                 ClipRRect(
@@ -734,22 +938,10 @@ class _ChatViewState extends State<ChatView> {
           ),
         ClipRect(
           child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              color: Colors.black.withOpacity(0.3), padding: const EdgeInsets.all(10),
-              child: Row(
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.image_outlined, color: Colors.blueAccent),
-                    onPressed: _isLoading ? null : _pickImage,
-                  ),
-                  Expanded(child: TextField(controller: _controller, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: '输入消息...', hintStyle: TextStyle(color: Colors.grey), border: InputBorder.none))),
-                  IconButton(icon: _isLoading ? const CircularProgressIndicator(strokeWidth: 2) : const Icon(Icons.send, color: Colors.blueAccent), onPressed: _isLoading ? null : _sendMessage)
-                ],
-              ),
-            ),
+            filter: ImageFilter.blur(sigmaX: widget.isLiquidGlass ? 18 : 10, sigmaY: widget.isLiquidGlass ? 18 : 10),
+            child: inputBar,
           ),
-        )
+        ),
       ],
     );
   }
