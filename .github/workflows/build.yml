@@ -39,6 +39,52 @@ jobs:
               open(p, 'w', encoding='utf-8').write(s)
           EOF
 
+      - name: Generate App Icon
+        run: |
+          pip install pillow
+          python3 - << 'EOF'
+          from PIL import Image, ImageDraw, ImageFont
+          import os
+
+          sizes = {
+              'mipmap-mdpi': 48,
+              'mipmap-hdpi': 72,
+              'mipmap-xhdpi': 96,
+              'mipmap-xxhdpi': 144,
+              'mipmap-xxxhdpi': 192,
+          }
+
+          base = Image.new('RGBA', (192, 192), (0, 0, 0, 0))
+          for y in range(192):
+              r = int(33 + (147 - 33) * y / 191)
+              g = int(150 + (51 - 150) * y / 191)
+              b = int(243 + (234 - 243) * y / 191)
+              for x in range(192):
+                  base.putpixel((x, y), (r, g, b, 255))
+
+          mask = Image.new('L', (192, 192), 0)
+          md = ImageDraw.Draw(mask)
+          md.rounded_rectangle([0, 0, 191, 191], radius=42, fill=255)
+          base.putalpha(mask)
+
+          d = ImageDraw.Draw(base)
+          try:
+              font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 72)
+          except Exception:
+              font = ImageFont.load_default()
+
+          d.text((34, 54), 'Ai', fill=(255, 255, 255, 255), font=font)
+          d.ellipse([126, 32, 150, 56], fill=(255, 105, 180, 255))
+          d.ellipse([146, 32, 170, 56], fill=(255, 105, 180, 255))
+          d.polygon([(128, 50), (168, 50), (148, 82)], fill=(255, 105, 180, 255))
+
+          for folder, sz in sizes.items():
+              p = f'android/app/src/main/res/{folder}'
+              os.makedirs(p, exist_ok=True)
+              base.resize((sz, sz), Image.LANCZOS).save(os.path.join(p, 'ic_launcher.png'))
+          print('App icon generated')
+          EOF
+
       - name: Install dependencies
         run: flutter pub get
 
