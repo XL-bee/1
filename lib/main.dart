@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -10,9 +9,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  // 🔒 不跳过证书校验（严格 TLS）
-  NetworkEnhancer.enabled = true;
-  HttpOverrides.global = AiHttpOverrides();
   runApp(const AiAiApp());
 }
 
@@ -21,85 +17,6 @@ const String kApiBase = 'https://nameless-limit-c211.3911529751.workers.dev';
 
 // 👑 玩家角色上传/分享地址（可改成另一个 Worker 域名；默认同 Worker 独立路由）
 const String kUploadApiBase = kApiBase;
-
-// ================= 网络增强：DoH 强制解析 + IP 直连（默认开启） =================
-class NetworkEnhancer {
-  static bool enabled = true;
-  static final Map<String, String> _ipCache = {};
-  static final Map<String, DateTime> _expCache = {};
-
-  static Future<String?> resolve(String host) async {
-    if (!enabled) return null;
-    if (InternetAddress.tryParse(host) != null) return host;
-    final cachedExp = _expCache[host];
-    if (cachedExp != null && cachedExp.isAfter(DateTime.now())) {
-      final ip = _ipCache[host];
-      if (ip != null) return ip;
-    }
-
-    // 直接用 IP 的 DoH 端点，避免本地 DNS 污染
-    final endpoints = [
-      'https://1.1.1.1/dns-query?name=$host&type=A',
-      'https://8.8.8.8/resolve?name=$host&type=A',
-      'https://223.5.5.5/resolve?name=$host&type=A',
-      'https://1.12.12.12/resolve?name=$host&type=A',
-    ];
-
-    for (final ep in endpoints) {
-      try {
-        final res = await http
-            .get(Uri.parse(ep), headers: {'accept': 'application/dns-json'})
-            .timeout(const Duration(seconds: 4));
-        if (res.statusCode == 200) {
-          final data = jsonDecode(res.body);
-          final ans = data['Answer'] as List?;
-          if (ans != null) {
-            for (final item in ans) {
-              if (item['type'] == 1 && item['data'] is String) {
-                final ip = item['data'] as String;
-                if (InternetAddress.tryParse(ip) != null) {
-                  _ipCache[host] = ip;
-                  _expCache[host] = DateTime.now().add(const Duration(minutes: 10));
-                  return ip;
-                }
-              }
-            }
-          }
-        }
-      } catch (_) {}
-    }
-    return null;
-  }
-}
-
-class AiHttpOverrides extends HttpOverrides {
-  @override
-  HttpClient createHttpClient(SecurityContext? context) {
-    final client = super.createHttpClient(context);
-    // 严格证书校验：不设置 badCertificateCallback
-    client.connectionFactory = (Uri uri, String? proxyHost, int? proxyPort) async {
-      if (proxyHost != null) {
-        return Socket.startConnect(proxyHost, proxyPort ?? 1080);
-      }
-      if (!NetworkEnhancer.enabled) {
-        return Socket.startConnect(uri.host, uri.port);
-      }
-      if (InternetAddress.tryParse(uri.host) != null) {
-        return Socket.startConnect(uri.host, uri.port);
-      }
-      final ip = await NetworkEnhancer.resolve(uri.host);
-      if (ip != null) {
-        try {
-          return await Socket.startConnect(ip, uri.port).timeout(const Duration(seconds: 6));
-        } catch (_) {
-          // 解析 IP 连接失败则回退系统解析
-        }
-      }
-      return Socket.startConnect(uri.host, uri.port);
-    };
-    return client;
-  }
-}
 
 class AiAiApp extends StatelessWidget {
   const AiAiApp({super.key});
@@ -242,7 +159,6 @@ class _MainScreenState extends State<MainScreen> {
       _isFaceToFace = prefs.getBool('isFaceToFace') ?? false;
       _isFakeThinkingEnabled = prefs.getBool('isFakeThinking') ?? true;
       _isNetEnhance = prefs.getBool('isNetEnhance') ?? true;
-      NetworkEnhancer.enabled = _isNetEnhance;
       _fakeThinkingLimit = prefs.getInt('fakeThinkingLimit') ?? 150;
 
       String? aiConfigStr = prefs.getString('currentAiConfig');
@@ -300,7 +216,6 @@ class _MainScreenState extends State<MainScreen> {
     await prefs.setBool('isFaceToFace', _isFaceToFace);
     await prefs.setBool('isFakeThinking', _isFakeThinkingEnabled);
     await prefs.setBool('isNetEnhance', _isNetEnhance);
-    NetworkEnhancer.enabled = _isNetEnhance;
     if (_fakeThinkingLimit != null) await prefs.setInt('fakeThinkingLimit', _fakeThinkingLimit!);
     await prefs.setInt('currentSessionIndex', _currentSessionIndex);
     await prefs.setString('roles_data', jsonEncode(_roles.map((r) => r.toJson()).toList()));
@@ -526,7 +441,7 @@ class _MainScreenState extends State<MainScreen> {
         ),
         Expanded(
           child: FutureBuilder<http.Response>(
-            future: http.get(Uri.parse('$kApiBase/api/notice')).timeout(const Duration(seconds: 10)),
+            future: http.get(Uri.parse('$kApiBase/api/notice')).timeout(const Duration(seconds: 15)),
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
@@ -541,7 +456,7 @@ class _MainScreenState extends State<MainScreen> {
                       const Icon(Icons.warning_amber_rounded, color: Colors.orangeAccent, size: 64),
                       const SizedBox(height: 16),
                       const Text(
-                        '⚠️ 无法连接服务（仅警告，未强制屏蔽）',
+                        '⚠️ 无法连接服务（仅警告）',
                         style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: Colors.orangeAccent),
                         textAlign: TextAlign.center,
                       ),
@@ -551,7 +466,7 @@ class _MainScreenState extends State<MainScreen> {
                         '根据您所在司法辖区的相关法律法规（包括但不限于未成年人保护相关规定），本服务不符合当地要求。\n\n'
                         '如果您位于中国大陆，请自行停止使用并卸载。\n\n'
                         '开发者不承担因违反上述规定使用本应用而产生的任何法律责任。\n\n'
-                        '提示：可在「设置 → 网络增强」保持开启（DoH 强制解析），或使用可用的国际网络后点击刷新。',
+                        '提示：如无法连接，请确认手机已开启全局/TUN 模式网络，并关闭系统的「私密 DNS/安全模式」冲突项后再点右上角刷新。',
                         style: TextStyle(fontSize: 14, height: 1.6, color: _isDarkMode ? Colors.white70 : Colors.black87),
                         textAlign: TextAlign.center,
                       ),
@@ -920,12 +835,11 @@ class _MainScreenState extends State<MainScreen> {
           child: Column(
             children: [
               SwitchListTile(
-                title: Text('网络增强 (DoH 强制解析)', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
-                subtitle: Text('默认开启：绕过本地 DNS 污染，直连解析 IP 并严格校验 TLS', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54)),
+                title: Text('网络增强 (跟随系统全局 VPN / Private DNS)', style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black)),
+                subtitle: Text('默认开启：严格 TLS 校验；建议手机开启全局/TUN 模式网络', style: TextStyle(color: _isDarkMode ? Colors.white70 : Colors.black54)),
                 value: _isNetEnhance,
                 onChanged: (v) {
                   setState(() => _isNetEnhance = v);
-                  NetworkEnhancer.enabled = v;
                   _saveData();
                 },
               ),
@@ -1012,7 +926,7 @@ class _MainScreenState extends State<MainScreen> {
 
   Widget _buildBuiltInAiList(BuildContext dialogContext) {
     return FutureBuilder<http.Response>(
-      future: http.get(Uri.parse('$kApiBase/api/builtin_ai')).timeout(const Duration(seconds: 10)),
+      future: http.get(Uri.parse('$kApiBase/api/builtin_ai')).timeout(const Duration(seconds: 15)),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) return const Center(child: CircularProgressIndicator());
         if (snapshot.hasError || snapshot.data?.statusCode != 200) {
@@ -1214,7 +1128,7 @@ class _RoleListTabState extends State<_RoleListTab> {
   Future<void> _fetchFiles() async {
     setState(() => _isLoading = true);
     try {
-      final res = await http.get(Uri.parse(widget.listUrl)).timeout(const Duration(seconds: 10));
+      final res = await http.get(Uri.parse(widget.listUrl)).timeout(const Duration(seconds: 15));
       if (res.statusCode == 200) {
         List<dynamic> data = jsonDecode(utf8.decode(res.bodyBytes));
         setState(() {
